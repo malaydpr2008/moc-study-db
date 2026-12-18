@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "accounts",
     "taxonomy",
     "media_assets",
+    "library",
 ]
 
 MIDDLEWARE = [
