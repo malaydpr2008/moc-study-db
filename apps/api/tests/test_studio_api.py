@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
+from accounts.models import Role, UserScopeAssignment
 from library.models import ImportJob, SourceBook, TopicChunk
 from taxonomy.models import TaxonomyNode
 from tests.fixtures.bundles.builder import build_english_quadratic_bundle_bytes
@@ -46,7 +47,7 @@ def test_studio_auth_and_no_store_headers():
 @pytest.mark.django_db
 def test_studio_books_chapters_chunks_crud_and_guardrails():
     staff = User.objects.create_user(
-        email="editor@example.com", username="editor", password="password123", is_staff=True
+        email="editor@example.com", username="editor", password="password123", is_staff=True, is_superuser=True
     )
     auth_headers = {"HTTP_AUTHORIZATION": _basic_auth_header(staff.email, "password123")}
     client = Client()
@@ -143,6 +144,10 @@ def test_studio_import_async_and_sync_modes(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     staff = User.objects.create_user(
         email="ops@example.com", username="ops", password="password123", is_staff=True
+    )
+    UserScopeAssignment.objects.create(
+        user=staff,
+        role=Role.objects.get(slug=Role.Slug.INGESTION_OPERATOR),
     )
     auth_headers = {"HTTP_AUTHORIZATION": _basic_auth_header(staff.email, "password123")}
     client = Client()

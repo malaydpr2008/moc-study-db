@@ -1,4 +1,4 @@
-"""Reusable Studio staff authentication guards (Slice 004 Scoped RBAC seam)."""
+"""Reusable Studio staff authentication guards (Slice 004 Scoped RBAC)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from ninja.errors import HttpError
 from ninja.security import HttpBasicAuth, SessionAuth
 
 
-def _require_active_staff(user: Any) -> Any:
+def _require_active_user(user: Any) -> Any:
     if not user or not getattr(user, "is_authenticated", False):
         return None
     if not getattr(user, "is_active", False):
@@ -27,7 +27,7 @@ class StudioSessionAuth(SessionAuth):
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return None
-        return _require_active_staff(user)
+        return _require_active_user(user)
 
 
 class StudioBasicAuth(HttpBasicAuth):
@@ -42,9 +42,7 @@ class StudioBasicAuth(HttpBasicAuth):
                 user = candidate
         if user is None:
             return None
-        return _require_active_staff(user)
+        return _require_active_user(user)
 
 
-# Pass this list to Ninja Router(..., auth=STUDIO_STAFF_AUTH) so Slice 004 can
-# extend it with Role/UserScopeAssignment checks in one central place.
 STUDIO_STAFF_AUTH = [StudioSessionAuth(), StudioBasicAuth()]

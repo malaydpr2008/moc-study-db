@@ -9,6 +9,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
 
+from accounts.models import Role, UserScopeAssignment
 from library.enrichment.metadata import enrich_topic_chunk
 from library.models import SourceBook, TopicChunk
 from library.search.indexing import index_topic_chunk_record
@@ -28,6 +29,10 @@ def test_studio_search_metadata_override_enrich_and_verify():
         email="editor_s3@example.com",
         password="strong-password-123",
         is_staff=True,
+    )
+    UserScopeAssignment.objects.create(
+        user=staff,
+        role=Role.objects.get(slug=Role.Slug.INGESTION_OPERATOR),
     )
     auth = _basic_auth_header(staff.username, "strong-password-123")
     client = Client()

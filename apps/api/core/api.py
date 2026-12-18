@@ -7,6 +7,8 @@ from django.db import connection
 from django.http import HttpRequest, JsonResponse
 from ninja import NinjaAPI, Schema
 
+from accounts.api import admin_router as studio_admin_router
+from accounts.api import auth_router as studio_auth_router
 from core.errors import register_exception_handlers
 from library.api import router as studio_library_router
 from library.public_api import router as public_library_router
@@ -44,6 +46,8 @@ api = NinjaAPI(
 register_exception_handlers(api)
 api.add_router("/v1", taxonomy_router)
 api.add_router("/v1", public_library_router)
+api.add_router("/studio", studio_auth_router)
+api.add_router("/studio", studio_admin_router)
 api.add_router("/studio", studio_library_router)
 
 

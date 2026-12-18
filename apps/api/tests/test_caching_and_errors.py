@@ -5,7 +5,7 @@ import pytest
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from core.caching import EdgeCachingMiddleware, PUBLIC_READ_CACHE_CONTROL, STUDIO_CACHE_CONTROL
+from core.caching import PUBLIC_READ_CACHE_CONTROL, STUDIO_CACHE_CONTROL, EdgeCachingMiddleware
 
 
 @pytest.mark.django_db
