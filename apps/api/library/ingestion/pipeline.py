@@ -313,8 +313,10 @@ def execute_import_job(
                             existing_chunk.status = TopicChunk.Status.NEEDS_REVIEW
                             existing_chunk.version = F("version") + 1
                         existing_chunk.save()
+                        existing_chunk.refresh_from_db()
                         if book_nodes:
                             existing_chunk.taxonomy_nodes.set(book_nodes)
+                        saved_chunk = existing_chunk
                     else:
                         new_chunk = TopicChunk.objects.create(
                             book=book,
@@ -341,6 +343,13 @@ def execute_import_job(
                         )
                         if book_nodes:
                             new_chunk.taxonomy_nodes.set(book_nodes)
+                        saved_chunk = new_chunk
+
+                    from library.enrichment.metadata import enrich_topic_chunk
+                    from library.search.indexing import index_topic_chunk_record
+
+                    enrich_topic_chunk(saved_chunk, force=False)
+                    index_topic_chunk_record(saved_chunk, compute_embedding=False)
 
                     processed += 1
 

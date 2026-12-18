@@ -76,6 +76,7 @@ def test_denormalized_sync_and_topicchunk_version_increment():
     assert TopicChunk.objects.public_verified().filter(id=chunk.id).count() == 0
 
     book.visibility = SourceBook.Visibility.PUBLIC_OPEN
+    book.status = SourceBook.Status.VERIFIED
     book.save()
     sync_book_denormalized_fields(book)
     chunk.refresh_from_db()

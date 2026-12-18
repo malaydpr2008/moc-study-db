@@ -195,3 +195,61 @@ class TopicChunkOut(Schema):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class ChunkMetadataPatchIn(Schema):
+    keywords: list[str] | None = None
+    concepts: list[str] | None = None
+    summary_en: str | None = None
+    summary_hi: str | None = None
+    syllabus_codes: list[str] | None = None
+    search_aliases: list[str] | None = None
+    difficulty: str | None = None
+    tag_slugs: list[str] | None = None
+    taxonomy_codes: list[str] | None = None
+
+
+class EnrichRequestIn(Schema):
+    force: bool = False
+
+
+class VerifyChunkIn(Schema):
+    sync_index: bool = True
+
+
+class BookEnrichIn(Schema):
+    force: bool = False
+    sync: bool = False
+
+
+class BookEnrichOut(Schema):
+    book_id: UUID
+    chunks_enriched: int
+    queued: bool
+
+
+class StudioSearchCardOut(Schema):
+    id: UUID
+    scope: str = "v1"
+    slug: str
+    book_slug: str
+    title: str
+    lang: str
+    fallback: bool
+    breadcrumb: list[str]
+    snippet: str
+    language: str
+    difficulty: str
+    visibility: str | None = None
+    status: str | None = None
+    page_start: int | None = None
+    page_end: int | None = None
+    score: float
+
+
+class StudioSearchResponseOut(Schema):
+    query: str
+    mode: str
+    total_estimate: int
+    next_cursor: str | None = None
+    items: list[StudioSearchCardOut]

@@ -1,16 +1,47 @@
 """Edge-caching headers (Cloudflare + strong ETag) and Studio no-store middleware."""
+
 from __future__ import annotations
 
 import hashlib
-from typing import Callable
+from collections.abc import Callable
 
+from django.core.cache import caches
 from django.http import HttpRequest, HttpResponse
 
 PUBLIC_READ_CACHE_CONTROL = (
     "public, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800"
 )
+SEARCH_CACHE_CONTROL = "public, s-maxage=300, stale-while-revalidate=3600, stale-if-error=604800"
 STUDIO_CACHE_CONTROL = "private, no-store"
 HEALTH_CACHE_CONTROL = "no-store"
+
+SEARCH_GEN_CACHE_KEY = "search:gen"
+
+
+def get_search_cache_generation() -> int:
+    """Return the monotonic public search cache generation counter (defaults to 1)."""
+    try:
+        cache = caches["default"]
+        val = cache.get(SEARCH_GEN_CACHE_KEY)
+        if val is None:
+            cache.set(SEARCH_GEN_CACHE_KEY, 1, timeout=None)
+            return 1
+        return int(val)
+    except Exception:
+        return 1
+
+
+def bump_search_cache_generation() -> int:
+    """Atomically increment the public search cache generation to bust stale results."""
+    try:
+        cache = caches["default"]
+        try:
+            return int(cache.incr(SEARCH_GEN_CACHE_KEY))
+        except ValueError:
+            cache.set(SEARCH_GEN_CACHE_KEY, 2, timeout=None)
+            return 2
+    except Exception:
+        return 1
 
 
 def compute_strong_etag(content: bytes) -> str:

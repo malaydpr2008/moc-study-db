@@ -11,12 +11,18 @@ from django.contrib.postgres.search import SearchVectorField
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import CheckConstraint, F, Q, UniqueConstraint
-from pgvector.django import VectorField
+from pgvector.django import HnswIndex, VectorField
 
 
 class SourceBookQuerySet(models.QuerySet):
     def public(self) -> SourceBookQuerySet:
         return self.filter(visibility=SourceBook.Visibility.PUBLIC_OPEN)
+
+    def public_verified(self) -> SourceBookQuerySet:
+        return self.filter(
+            visibility=SourceBook.Visibility.PUBLIC_OPEN,
+            status=SourceBook.Status.VERIFIED,
+        )
 
 
 class SourceBook(models.Model):
@@ -298,6 +304,8 @@ class TopicChunkQuerySet(models.QuerySet):
         return self.filter(
             visibility=SourceBook.Visibility.PUBLIC_OPEN,
             status=TopicChunk.Status.VERIFIED,
+            book__visibility=SourceBook.Visibility.PUBLIC_OPEN,
+            book__status=SourceBook.Status.VERIFIED,
         )
 
 
@@ -339,6 +347,8 @@ class TopicChunk(models.Model):
     blocks = models.JSONField(default=list, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     search_aliases = ArrayField(models.CharField(max_length=255), default=list, blank=True)
+    suggest_text = models.TextField(blank=True, default="")
+    tag_slugs = ArrayField(models.CharField(max_length=128), default=list, blank=True)
 
     # Denormalized primary filter columns (fast pre-filtered search without M2M joins)
     visibility = models.CharField(
@@ -389,6 +399,34 @@ class TopicChunk(models.Model):
                 name="idx_chunk_vis_st_lang_sub_cls",
             ),
             GinIndex(fields=["metadata"], name="idx_chunk_metadata_gin"),
+            GinIndex(
+                fields=["metadata"],
+                opclasses=["jsonb_path_ops"],
+                name="idx_chunk_metadata_path_gin",
+            ),
+            GinIndex(fields=["search_vector"], name="idx_chunk_search_vector_gin"),
+            GinIndex(
+                fields=["suggest_text"],
+                opclasses=["gin_trgm_ops"],
+                condition=Q(visibility="public_open", status="verified"),
+                name="idx_chunk_suggest_trgm_pub",
+            ),
+            models.Index(
+                fields=["suggest_text"],
+                opclasses=["text_pattern_ops"],
+                condition=Q(visibility="public_open", status="verified"),
+                name="idx_chunk_suggest_prefix_pub",
+            ),
+            GinIndex(fields=["search_aliases"], name="idx_chunk_aliases_gin"),
+            GinIndex(fields=["tag_slugs"], name="idx_chunk_tag_slugs_gin"),
+            HnswIndex(
+                fields=["embedding"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+                condition=Q(visibility="public_open", status="verified", embedding__isnull=False),
+                name="idx_chunk_embedding_hnsw_pub",
+            ),
         ]
         constraints = [
             UniqueConstraint(
