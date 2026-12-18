@@ -11,10 +11,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY apps/api/pyproject.toml /app/pyproject.toml
-COPY packages/doc-extractor /packages/doc-extractor
 
 RUN pip install --upgrade pip \
-    && pip install -e "/packages/doc-extractor" \
     && pip install ".[dev]"
 
 COPY apps/api /app

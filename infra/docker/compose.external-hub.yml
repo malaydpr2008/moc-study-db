@@ -1,7 +1,7 @@
 # Optional home-server override to connect MOC Study DB to an existing
 # external `shared_data_net` PostgreSQL + Redis hub without spinning up local DB/Redis containers.
 # Usage:
-#   docker compose -f infra/docker/compose.dev.yml -f infra/docker/compose.external-hub.yml up -d api worker-ocr worker-default web
+#   docker compose -f infra/docker/compose.dev.yml -f infra/docker/compose.external-hub.yml up -d api worker-default web
 
 services:
   postgres:

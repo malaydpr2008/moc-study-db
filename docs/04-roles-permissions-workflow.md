@@ -7,7 +7,7 @@ Permissions are **scoped**, not just global. The Super Admin (Owner) can grant a
 | Role | V1 Source Library | V2 Curated Courses | Admin & API |
 |---|---|---|---|
 | **Super Admin (Owner)** | Full access (all books, visibility, delete/archive) | Full access (override publish/unpublish/rollback) | Manage users, roles, subject scopes, API keys, rate limits, webhooks, audit logs |
-| **Ingestion Operator** | Upload PDFs, run OCR jobs, edit splits/metadata, resolve flagged words, mark V1 `verified` | Read-only | None |
+| **Ingestion Operator** | Import structured book bundles/Markdown, edit splits/metadata, review content, mark V1 `verified` | Read-only | None |
 | **Subject Expert (Editor)** | Search & read V1 (within assigned scopes + public V1) | Create/edit V2 drafts **only in assigned subjects/courses**, pull V1 topics (copy-on-curate), submit for review | None |
 | **Reviewer / Approver** | Read V1 + flag V1 errors | Review V2 submissions in assigned subjects, add block-level comments, request changes, **approve & publish V2 snapshots** | None |
 | **External / Public API Consumer** | Read `public_open` verified V1 via API | Read `public_open` published V2 snapshots via API | Manage own API key (if registered) |
@@ -24,11 +24,10 @@ Permissions are **scoped**, not just global. The Super Admin (Owner) can grant a
 ### V1 Book & Topic Lifecycle
 ```mermaid
 stateDiagram-v2
-  [*] --> uploaded
-  uploaded --> extracting : Start OCR/Extract job
-  extracting --> extracted : Job finishes
-  extracted --> in_review : Operator starts verification
-  in_review --> verified : Flagged words resolved & metadata valid
+  [*] --> draft
+  draft --> imported : Import structured bundle / Markdown
+  imported --> in_review : Operator starts verification
+  in_review --> verified : Content & metadata verified
   verified --> in_review : Re-open for correction
   verified --> archived : Deprecate old edition
 ```

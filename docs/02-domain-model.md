@@ -29,33 +29,31 @@ Immutable files stored on the media volume (content-addressed by SHA-256).
 ## 2. Version 1 Layer — Structured Source Library (`v1`)
 
 ### `SourceBook`
-Represents one uploaded textbook or reference book.
+Represents one imported textbook or reference book.
 - `id` (UUID), `slug` (unique)
 - `title`, `subtitle`, `authors` (text[]), `publisher`, `edition`, `publication_year`, `isbn`
 - `languages` (text[], e.g. `['hin', 'eng']`), `primary_lang`
-- `pdf_asset_id` (FK `MediaAsset`), `page_count`
+- `pdf_asset_id` (FK `MediaAsset`, nullable — optional reference PDF)
+- `page_count`
 - `license`: `public_domain` | `cc_by` | `cc_by_sa` | `ncert_oer` | `own_original` | `copyrighted_internal`
 - `visibility`: `public_open` | `internal_only` *(enforced by API—copyrighted books never leak to public V1 endpoints)*
 - `taxonomy_nodes` (M2M `TaxonomyNode` — e.g., Board=CBSE, Class=10, Subject=Science)
 - `metadata` (JSONB — flexible bibliographic & syllabus fields)
-- `status`: `uploaded` | `extracting` | `extracted` | `in_review` | `verified` | `archived`
+- `status`: `draft` | `imported` | `in_review` | `verified` | `archived`
 - `created_by`, `verified_by`, `created_at`, `updated_at`
 
-### `ExtractionJob`
-Tracks every PDF extraction/OCR run (resumable by page range).
-- `id`, `book_id` (FK `SourceBook`), `page_range` (e.g. `1-50` or `all`)
-- `mode`: `auto` | `force_ocr` | `glyph_map`
+### `ImportJob`
+Tracks every structured content import run (Markdown / JSON / content bundle).
+- `id`, `book_id` (FK `SourceBook`), `source_format` (`markdown` | `json_bundle` | `zip_bundle`)
 - `status`: `queued` | `running` | `completed` | `failed` | `cancelled`
-- `progress_pages`, `total_pages`, `flagged_words_count`
-- `engine_version`, `error_log`, `started_at`, `finished_at`
+- `progress_items`, `total_items`, `warnings_count`
+- `source_checksum`, `error_log`, `started_at`, `finished_at`
 
 ### `BookPage`
-Per-page extraction record (bridges raw PDF pages and topic chunks).
+Optional per-page reference record (bridges page anchors `<!-- pNNNN -->` and topic chunks when page-level provenance is provided).
 - `id`, `book_id`, `page_number` (unique per book)
-- `extraction_method`: `exact` | `glyph_map` | `ocr_3pass`
 - `page_image_id` (FK `MediaAsset`, nullable)
 - `raw_markdown`, `cleaned_markdown`
-- `flagged_words` (JSONB — doubtful words from 3-pass OCR voting with alternatives & context)
 - `is_verified` (bool), `verified_by`, `verified_at`
 
 ### `BookChapter`

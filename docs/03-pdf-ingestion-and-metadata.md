@@ -1,46 +1,36 @@
-# 03 · PDF Ingestion, Structuring & Metadata Pipeline
+# 03 · Structured Content Ingestion & Metadata Pipeline
+
+> **Scope Boundary:** Raw PDF OCR and document-to-Markdown conversion live outside `moc-study-db` in a separate conversion tool. `moc-study-db` ingests clean, pre-extracted structured content (Markdown, JSON, or content bundles with optional figures/page anchors).
 
 ## 1. End-to-End V1 Ingestion Flow
 
 ```mermaid
 flowchart LR
-  A[1. Upload PDF<br/>SHA-256 dedupe] --> B[2. Page Extraction<br/>Exact / GlyphMap / 3-Pass OCR]
-  B --> C[3. Cleanup<br/>Headers · Footers · Page #s]
-  C --> D[4. Structure & Split<br/>Chapters · Topics · Figures]
-  D --> E[5. Metadata Enrichment<br/>Taxonomy · Keywords · Summary]
-  E --> F[6. Human Verification<br/>Split-screen PDF + Flagged Words]
-  F --> G[7. Index & Publish V1<br/>FTS + pg_trgm + pgvector]
+  A[1. Import Bundle / Markdown<br/>SHA-256 dedupe] --> B[2. Validate & Parse<br/>Manifest · Anchors · Media]
+  B --> C[3. Structure & Split<br/>Chapters · Topics · Figures]
+  C --> D[4. Metadata Enrichment<br/>Taxonomy · Keywords · Summary]
+  D --> E[5. Human Verification<br/>Studio Review & Edit]
+  E --> F[6. Index & Publish V1<br/>FTS + pg_trgm + pgvector]
 ```
 
 ## 2. Stage Details
 
-### Stage 1: Upload & Register
-- Operator uploads a PDF (or imports a pre-cleaned Markdown file from `N:\` `doc-convert`) and enters minimal book details: Title, Board/Class/Subject, Language (`eng`, `hin`, `hin+eng`, `san`), and **License / Visibility** (`public_open` vs `internal_only`).
-- SHA-256 hash checks for duplicates before storing in `MediaAsset`.
+### Stage 1: Upload / Import & Register
+- Operator imports a pre-cleaned Markdown file, JSON document, or structured content bundle (`.zip` / folder containing `manifest.json`, chapter/book Markdown with `<!-- pNNNN -->` page anchors, and optional figure assets) via CLI or Studio API.
+- Operator sets minimal book details: Title, Board/Class/Subject, Language (`eng`, `hin`, `hin+eng`, `san`), and **License / Visibility** (`public_open` vs `internal_only`).
+- SHA-256 checksums deduplicate imported assets in `MediaAsset` and make re-imports idempotent.
 
-### Stage 2: Page-Level Extraction (Vendored `N:\` Engine)
-Runs in Celery (`ocr` queue, concurrency 1) using our vendored `packages/doc-extractor`:
-- **Never force OCR first:** Each page is automatically routed:
-  1. **Embedded clean text** → exact extraction via PyMuPDF.
-  2. **Garbled legacy Indian font** → exact decoding via `glyph_decoder.py` + `glyphmaps/`.
-  3. **Scanned/photographed page** → image preprocessing + 3-pass Tesseract voting (`Devanagari.traineddata` for Hindi/Sanskrit, `eng.traineddata` for English).
-- Outputs per-page `raw_markdown`, page PNG (for verification UI), and `flagged_words` (disagreements between OCR passes).
-- **Resumable in parts:** Large books (500–1500 pages) can be processed in 50-page chunks so failures or restarts never lose completed work.
+### Stage 2: Validate, Normalize & Ingest Media
+Runs in Celery (`default` queue):
+- Validates `manifest.json` / Markdown structure and page anchors (`<!-- pNNNN -->`).
+- Preserves Markdown tables, inline/display LaTeX math (`$...$`, `$$...$$`), and Devanagari text intact.
+- Registers bundled diagrams/figures into `MediaAsset(kind="cropped_figure" | "diagram")` with SHA-256 deduplication and rewrites relative figure links to canonical media URLs.
 
-### Stage 3: Textbook Cleanup (Extended Beyond Novels)
-Building on `stage_clean.py`:
-- Strip repeating running headers, footers, watermarks, and page numbers while keeping `<!-- pNNNN -->` anchors.
-- Rejoin hyphenated words across line/page breaks (English) and preserve Devanagari matra/danda integrity (Hindi).
-- **Textbook-specific additions:**
-  - Detect and preserve Markdown tables.
-  - Detect inline/display math expressions and normalize to LaTeX (`$...$`, `$$...$$`).
-  - Crop embedded diagrams/figures via PyMuPDF bounding boxes into `MediaAsset(kind="cropped_figure")` and insert figure placeholders with page references.
-
-### Stage 4: Chapter & Topic Splitting
-- **Pass 1 (Deterministic):** Use PDF outline/bookmarks (TOC) + font-size/bold heading heuristics + numbered section patterns (`1.1`, `अध्याय 2`, `Exercise 4.2`) to propose `BookChapter` and `TopicChunk` boundaries.
+### Stage 3: Chapter & Topic Splitting
+- **Pass 1 (Deterministic):** Use explicit manifest structure or Markdown heading hierarchy (`#`, `##`, `###`) + numbered section patterns (`1.1`, `अध्याय 2`, `Exercise 4.2`) to create `BookChapter` and `TopicChunk` records with `page_start` / `page_end` derived from `<!-- pNNNN -->` anchors.
 - **Pass 2 (Operator Adjustment in Studio):** Operator can merge two chunks, split a chunk at any heading/paragraph, or reassign a chunk to another chapter with 1 click.
 
-### Stage 5: Metadata Generation (Search-Friendly by Design)
+### Stage 4: Metadata Generation (Search-Friendly by Design)
 Every `TopicChunk` receives structured metadata—seeded automatically (heuristics + optional LLM assist with human sign-off) and editable in Studio:
 
 | Field | Example | Purpose |
@@ -53,13 +43,13 @@ Every `TopicChunk` receives structured metadata—seeded automatically (heuristi
 | `difficulty` | `foundational` / `standard` / `advanced` | Guided course sequencing |
 | `page_start` / `page_end` | `73` – `78` | Verifiable source citation |
 
-### Stage 6: Human Verification Queue (Quality Gate)
+### Stage 5: Human Verification Queue (Quality Gate)
 A `TopicChunk` cannot become `verified` until:
-1. All `flagged_words` on its constituent pages are resolved (accept OCR, edit text, or ignore).
+1. Content formatting (headings, tables, LaTeX math, Devanagari text, and figure links) is reviewed in Studio.
 2. Required metadata (`taxonomy_nodes`, `title`, `language`, `page_start/end`) is filled.
 3. Operator clicks **Mark Verified** (recorded with `verified_by` and `verified_at`).
 
-### Stage 7: Hybrid Search Indexing
+### Stage 6: Hybrid Search Indexing
 On verification (async `default` Celery queue):
 - Update Postgres `tsvector` (`simple` + `unaccent` over title, heading path, keywords, summary, and body).
 - Compute 384-dim `pgvector` embedding (`multilingual-e5-small`) for semantic EN/HI similarity and cross-book topic discovery.

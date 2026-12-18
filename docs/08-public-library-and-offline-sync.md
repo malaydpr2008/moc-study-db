@@ -37,7 +37,7 @@ flowchart TB
    - If the home server loses power, Cloudflare continues serving cached public pages and course bundles from edge.
 2. **Static Bundle Mirror (Cloudflare R2 — Optional, Zero Egress Cost):**
    - Whenever a V2 `CourseSnapshot` (or open V1 book) is published, a Celery task generates a self-contained bundle (`course-v3.json.gz` + referenced SHA-256 figures) and mirrors it to **Cloudflare R2** (10 GB free tier, \$0 egress).
-   - Both the Web PWA and Mobile App can fetch published bundles from the CDN mirror even during multi-day home-server outages. Only *writes* (Studio editing, OCR ingestion) wait for home-server power.
+   - Both the Web PWA and Mobile App can fetch published bundles from the CDN mirror even during multi-day home-server outages. Only *writes* (Studio editing, content imports) wait for home-server power.
 
 ### Layer 2: Survive Offline Devices (Local Offline Database)
 1. **Web Public Library PWA (`apps/web`, Next.js):**

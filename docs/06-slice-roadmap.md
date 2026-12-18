@@ -5,18 +5,17 @@ Every slice delivers a working, tested, verifiable increment. `malay-online-clas
 ---
 
 ## Slice 001 — Foundation, Docker Stack & Taxonomy Core
-- Scaffold repo (`apps/api`, `apps/web`, `packages/doc-extractor`, `packages/api-client`, `infra/docker`).
-- Configure Django 5 + Django Ninja + Postgres (`moc_study_db` with `pg_trgm`, `unaccent`, `pgvector`) + Redis + Celery (`ocr` and `default` queues) on `shared_data_net`.
+- Scaffold repo (`apps/api`, `apps/web`, `packages/api-client`, `infra/docker`).
+- Configure Django 5 + Django Ninja + Postgres (`moc_study_db` with `pg_trgm`, `unaccent`, `pgvector`) + Redis + Celery (`default` queue) on `shared_data_net`.
 - Implement `TaxonomyNode`, `Tag`, `MediaAsset`, and Super Admin seed command + initial CBSE/RBSE/Subject taxonomy seed.
 - **Gate:** `docker compose up`, health checks pass, `/docs` serves OpenAPI 3.1, automated pytest suite passes.
 
-## Slice 002 — Vendor `N:\` Extraction Engine & V1 PDF Ingestion Pipeline
-- Copy core modules from `N:\document-conversion-workspace\scripts\` into `packages/doc-extractor/` (`extract_text.py`, `documents.py`, `glyph_decoder.py`, `glyphmaps/`, `layout.py`, `ocr.py`, `staging.py`, `stage_*.py`).
-- Build `worker-ocr` Dockerfile with `tesseract-ocr` + `Devanagari.traineddata` (`tessdata_best`).
-- Implement `SourceBook`, `ExtractionJob`, `BookPage`, `BookChapter`, `TopicChunk`.
-- Add textbook extensions: table preservation, LaTeX math detection, figure bounding-box cropping into `MediaAsset`, and automatic chapter/topic splitting.
-- Add CLI + Studio API to upload a PDF, run resumable extraction, and inspect `flagged_words`.
-- **Gate:** Ingest 1 real English + 1 real Hindi textbook PDF end-to-end; verify exact text, glyph decoding, 3-pass OCR, figure crops, and page citations.
+## Slice 002 — V1 Structured Content Models & Ingestion Pipeline
+- Implement `SourceBook`, `ImportJob`, `BookPage`, `BookChapter`, `TopicChunk` (with denormalized filter columns, visibility defaults, and revision-ready versions).
+- Define the versioned **Content Import Contract** (Markdown with `<!-- pNNNN -->` page anchors, JSON, or `.zip` bundle with `manifest.json` + figures) produced by any external conversion tool.
+- Build deterministic chapter/topic splitter, LaTeX math & table preservation, SHA-256 deduplicated figure ingestion into `MediaAsset`, and idempotent re-import support.
+- Add CLI (`manage.py import_book`) + Studio API endpoints to import, inspect `ImportJob` status, and CRUD `SourceBook` / `BookChapter` / `TopicChunk`.
+- **Gate:** Import 1 English + 1 Hindi (Devanagari) structured textbook bundle end-to-end; verify chapters, topic chunks, page citations, figures, and idempotent re-import.
 
 ## Slice 003 — Metadata Enrichment & Hybrid Search API (`/api/v1/`)
 - Implement automated metadata extraction (keywords, Hinglish `search_aliases`, summaries, `content_signals`, syllabus tags) + manual override endpoints.
@@ -27,10 +26,9 @@ Every slice delivers a working, tested, verifiable increment. `malay-online-clas
 ## Slice 004 — Scoped RBAC, Audit Log & V1 Verification Studio UI
 - Implement `Role`, `UserScopeAssignment` (subject/class/course scoping), `AuditLog`, and Super Admin RBAC management UI in Next.js Studio.
 - Build the **V1 Verification Workspace** in Next.js Studio for non-technical staff:
-  - Split-screen PDF page image on the left + editable structured text & metadata on the right.
-  - Inline `flagged_words` resolver (1-click accept/edit).
-  - Visual chunk splitter/merger + "Mark Verified" button.
-- **Gate:** Non-technical operator can verify a chapter, fix OCR flags, edit metadata, and publish it to V1 without touching a terminal.
+  - Structured chapter & topic editor with live KaTeX + Devanagari preview and optional reference page image viewer.
+  - Visual chunk splitter/merger, metadata editor, and "Mark Verified" button.
+- **Gate:** Non-technical operator can import/review a chapter, adjust topic splits, edit metadata, and publish it to V1 without touching a terminal.
 
 ## Slice 005 — V2 Curated Guided Course Engine (Copy-on-Curate & Publishing)
 - Implement `CuratedCourse`, `CourseModule`, `StudyUnit`, `StudyBlock`, `CourseSnapshot`, `Revision`, and `ReviewComment`.
@@ -53,8 +51,8 @@ Every slice delivers a working, tested, verifiable increment. `malay-online-clas
 
 ## Slice 008 — Advanced Quality Features & Production Ops
 - **V1 → V2 Drift Alerts:** Flag V2 `StudyBlock`s referencing an older `source_chunk_version` when V1 is updated.
-- **Bulk Import / Export:** Import pre-cleaned Markdown from `N:\` `doc-convert` directly into V1; export V2 courses as clean JSON/Markdown/printable PDF handouts.
-- **OCR Accuracy Regression Suite & Duplicate Topic Detection** (`pgvector` cosine similarity across book editions).
+- **Bulk Import / Export:** Batch-import structured Markdown/JSON bundles directly into V1; export V2 courses as clean JSON/Markdown/printable PDF handouts.
+- **Duplicate Topic Detection & Quality Checks** (`pgvector` cosine similarity across book editions, broken media/LaTeX link checks).
 - **Production Ops & Developer Portal:** `compose.prod.yml`, Caddyfile, Cloudflare Tunnel + R2 mirror config, automated daily `pg_dump` + media backup/restore runbook, observability hooks, and `/developers` portal.
 
 ## Slice 009 — Offline-First Mobile App (`apps/mobile`, React Native / Expo)

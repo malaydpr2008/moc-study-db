@@ -67,36 +67,6 @@ services:
       retries: 12
       start_period: 15s
 
-  worker-ocr:
-    build:
-      context: ../..
-      dockerfile: infra/docker/api.Dockerfile
-    command: ["celery", "-A", "config", "worker", "-Q", "ocr", "--concurrency=1", "--loglevel=info", "-n", "ocr@%h"]
-    env_file:
-      - ../../.env
-    environment:
-      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
-      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
-      DATABASE_URL: ${DATABASE_URL:-postgresql://moc_study:moc_study_dev_password@postgres:5432/moc_study_db}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/2}
-      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/2}
-      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/3}
-      MEDIA_ROOT: ${MEDIA_ROOT:-/study-media}
-    volumes:
-      - ../../apps/api:/app
-      - moc_study_media:/study-media
-    depends_on:
-      api:
-        condition: service_healthy
-    networks:
-      - shared_data_net
-    healthcheck:
-      test: ["CMD-SHELL", "celery -A config inspect ping -d ocr@$$HOSTNAME || exit 1"]
-      interval: 20s
-      timeout: 10s
-      retries: 6
-      start_period: 15s
-
   worker-default:
     build:
       context: ../..

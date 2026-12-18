@@ -1,4 +1,4 @@
-"""Celery application with explicit `ocr` and `default` queues."""
+"""Celery application with default background task queue."""
 from __future__ import annotations
 
 import os
@@ -12,14 +12,9 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 
 app.conf.task_queues = (
     Queue("default", Exchange("default"), routing_key="default"),
-    Queue("ocr", Exchange("ocr"), routing_key="ocr"),
 )
 app.conf.task_default_queue = "default"
 app.conf.task_default_exchange = "default"
 app.conf.task_default_routing_key = "default"
-app.conf.task_routes = {
-    "ingestion.tasks.extract_*": {"queue": "ocr", "routing_key": "ocr"},
-    "core.tasks.ping_ocr": {"queue": "ocr", "routing_key": "ocr"},
-}
 
 app.autodiscover_tasks()

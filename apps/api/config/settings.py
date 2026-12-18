@@ -106,7 +106,7 @@ CACHES = {
     }
 }
 
-# Celery (separate ocr and default queues)
+# Celery (default background queue)
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", REDIS_URL)
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://redis:6379/3")
 CELERY_TASK_DEFAULT_QUEUE = "default"
