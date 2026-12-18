@@ -139,3 +139,9 @@ MEDIA_URL = os.environ.get("MEDIA_URL", "/study-media/")
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", "/study-media"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Semantic Embeddings & Hybrid Search (Slice 003)
+EMBEDDING_PROVIDER = os.environ.get("EMBEDDING_PROVIDER", "deterministic").strip().lower()
+EMBEDDING_MODEL_NAME = os.environ.get("EMBEDDING_MODEL_NAME", "intfloat/multilingual-e5-small")
+EMBEDDING_DIMENSIONS = 384
+
