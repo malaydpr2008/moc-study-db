@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import posixpath
 import uuid
+
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
@@ -27,7 +28,7 @@ def validate_relative_storage_path(value: str) -> None:
 
 
 class MediaAssetQuerySet(models.QuerySet):
-    def public(self) -> "MediaAssetQuerySet":
+    def public(self) -> MediaAssetQuerySet:
         return self.filter(visibility=MediaAsset.Visibility.PUBLIC_OPEN)
 
 

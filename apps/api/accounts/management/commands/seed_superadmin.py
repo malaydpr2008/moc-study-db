@@ -1,9 +1,13 @@
 """Idempotent management command to provision or update the initial Super Admin user."""
+
 from __future__ import annotations
 
 import os
+
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
+
+from accounts.models import Role, UserScopeAssignment
 
 
 class Command(BaseCommand):
@@ -29,9 +33,7 @@ class Command(BaseCommand):
             if not val
         ]
         if missing:
-            raise CommandError(
-                "Missing required Super Admin credentials: " + ", ".join(missing)
-            )
+            raise CommandError("Missing required Super Admin credentials: " + ", ".join(missing))
 
         User = get_user_model()
         user, created = User.objects.get_or_create(
@@ -49,6 +51,23 @@ class Command(BaseCommand):
         user.is_active = True
         user.set_password(password)
         user.save()
+
+        super_role = Role.objects.filter(slug=Role.Slug.SUPER_ADMIN).first()
+        if super_role is not None:
+            has_active_global = UserScopeAssignment.objects.active().filter(
+                user=user,
+                role=super_role,
+                taxonomy_node__isnull=True,
+                course_id__isnull=True,
+            ).exists()
+            if not has_active_global:
+                UserScopeAssignment.objects.create(
+                    user=user,
+                    role=super_role,
+                    can_self_publish=True,
+                    granted_by=user,
+                    notes="Seeded initial Super Admin assignment",
+                )
 
         action = "Created" if created else "Updated"
         self.stdout.write(self.style.SUCCESS(f"{action} Super Admin user '{user.username}' ({user.email})."))
