@@ -1,0 +1,97 @@
+"""Domain service helpers for V1 Source Library guardrails, denormalization, and chunk edits."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable
+from typing import Any
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import F, Q
+
+from library.models import SourceBook, TopicChunk
+from taxonomy.models import TaxonomyNode
+
+
+def validate_book_license_visibility(license_value: str, visibility_value: str) -> None:
+    """Enforce Constitution Principle III: copyrighted_internal books can NEVER be public_open."""
+    if (
+        license_value == SourceBook.License.COPYRIGHTED_INTERNAL
+        and visibility_value == SourceBook.Visibility.PUBLIC_OPEN
+    ):
+        raise ValidationError(
+            {"visibility": "Copyrighted internal books cannot be set to public_open."}
+        )
+
+
+def resolve_taxonomy_nodes_by_codes(codes: Iterable[str]) -> list[TaxonomyNode]:
+    """Resolve TaxonomyNode records by `code` (preferred) with `slug` fallback."""
+    cleaned = [c.strip().lower() for c in codes if c and c.strip()]
+    if not cleaned:
+        return []
+    nodes = list(TaxonomyNode.objects.filter(Q(code__in=cleaned) | Q(slug__in=cleaned)).distinct())
+    return nodes
+
+
+def extract_primary_taxonomy_ids(
+    nodes: Iterable[TaxonomyNode],
+) -> tuple[uuid.UUID | None, uuid.UUID | None, uuid.UUID | None]:
+    """Extract (board_id, class_level_id, subject_id) from a collection of TaxonomyNodes."""
+    board_id: uuid.UUID | None = None
+    class_level_id: uuid.UUID | None = None
+    subject_id: uuid.UUID | None = None
+
+    for node in nodes:
+        if node.kind == TaxonomyNode.Kind.BOARD and board_id is None:
+            board_id = node.id
+        elif node.kind == TaxonomyNode.Kind.CLASS_LEVEL and class_level_id is None:
+            class_level_id = node.id
+        elif node.kind == TaxonomyNode.Kind.SUBJECT and subject_id is None:
+            subject_id = node.id
+    return board_id, class_level_id, subject_id
+
+
+def sync_book_denormalized_fields(book: SourceBook) -> int:
+    """Synchronize visibility, board_id, class_level_id, and subject_id onto all child TopicChunks."""
+    nodes = list(book.taxonomy_nodes.all())
+    board_id, class_level_id, subject_id = extract_primary_taxonomy_ids(nodes)
+    return TopicChunk.objects.filter(book=book).update(
+        visibility=book.visibility,
+        board_id=board_id,
+        class_level_id=class_level_id,
+        subject_id=subject_id,
+    )
+
+
+@transaction.atomic
+def update_topic_chunk(chunk: TopicChunk, **fields: Any) -> TopicChunk:
+    """Update a TopicChunk, atomically incrementing `version` and refreshing structural signals."""
+    from library.ingestion.splitter import extract_blocks_and_signals
+
+    tag_ids = fields.pop("tag_ids", None)
+    taxonomy_node_ids = fields.pop("taxonomy_node_ids", None)
+
+    for key, value in fields.items():
+        setattr(chunk, key, value)
+
+    if "body_markdown" in fields:
+        blocks, signals = extract_blocks_and_signals(chunk.body_markdown)
+        chunk.blocks = blocks
+        chunk.has_formulas = signals["has_formulas"]
+        chunk.has_examples = signals["has_examples"]
+        merged_meta = dict(chunk.metadata or {})
+        merged_meta["formula_count"] = signals["formula_count"]
+        merged_meta["diagram_count"] = signals["diagram_count"]
+        chunk.metadata = merged_meta
+
+    chunk.version = F("version") + 1
+    chunk.save()
+    chunk.refresh_from_db()
+
+    if tag_ids is not None:
+        chunk.tags.set(tag_ids)
+    if taxonomy_node_ids is not None:
+        chunk.taxonomy_nodes.set(taxonomy_node_ids)
+
+    return chunk

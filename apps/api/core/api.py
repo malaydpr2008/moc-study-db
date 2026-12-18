@@ -7,6 +7,7 @@ from django.http import HttpRequest, JsonResponse
 from ninja import NinjaAPI, Schema
 
 from core.errors import register_exception_handlers
+from library.api import router as studio_library_router
 from taxonomy.api import router as taxonomy_router
 
 REQUIRED_EXTENSIONS = ("pg_trgm", "unaccent", "vector")
@@ -40,6 +41,7 @@ api = NinjaAPI(
 
 register_exception_handlers(api)
 api.add_router("/v1", taxonomy_router)
+api.add_router("/studio", studio_library_router)
 
 
 def _check_database_and_extensions() -> tuple[str, dict[str, bool]]:
