@@ -1,0 +1,160 @@
+name: moc-study-db
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-moc_study_db}
+      POSTGRES_USER: ${POSTGRES_USER:-moc_study}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-moc_study_dev_password}
+    ports:
+      - "${POSTGRES_PUBLISH_PORT:-5433}:5432"
+    volumes:
+      - moc_study_pgdata:/var/lib/postgresql/data
+    networks:
+      - shared_data_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-moc_study} -d ${POSTGRES_DB:-moc_study_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PUBLISH_PORT:-6380}:6379"
+    volumes:
+      - moc_study_redis:/data
+    networks:
+      - shared_data_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    env_file:
+      - ../../.env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://moc_study:moc_study_dev_password@postgres:5432/moc_study_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/2}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/2}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/3}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/study-media}
+    ports:
+      - "${API_PUBLISH_PORT:-8000}:8000"
+    volumes:
+      - ../../apps/api:/app
+      - moc_study_media:/study-media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - shared_data_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  worker-ocr:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    command: ["celery", "-A", "config", "worker", "-Q", "ocr", "--concurrency=1", "--loglevel=info", "-n", "ocr@%h"]
+    env_file:
+      - ../../.env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://moc_study:moc_study_dev_password@postgres:5432/moc_study_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/2}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/2}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/3}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/study-media}
+    volumes:
+      - ../../apps/api:/app
+      - moc_study_media:/study-media
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - shared_data_net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d ocr@$$HOSTNAME || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      start_period: 15s
+
+  worker-default:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    command: ["celery", "-A", "config", "worker", "-Q", "default", "--concurrency=2", "--loglevel=info", "-n", "default@%h"]
+    env_file:
+      - ../../.env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://moc_study:moc_study_dev_password@postgres:5432/moc_study_db}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/2}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/2}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/3}
+      MEDIA_ROOT: ${MEDIA_ROOT:-/study-media}
+    volumes:
+      - ../../apps/api:/app
+      - moc_study_media:/study-media
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - shared_data_net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d default@$$HOSTNAME || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      start_period: 15s
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+    env_file:
+      - ../../.env
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://api:8000}
+    ports:
+      - "${WEB_PUBLISH_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - shared_data_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+networks:
+  shared_data_net:
+    driver: bridge
+
+volumes:
+  moc_study_pgdata:
+  moc_study_redis:
+  moc_study_media:
