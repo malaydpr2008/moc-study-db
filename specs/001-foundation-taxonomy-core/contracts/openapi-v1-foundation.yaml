@@ -1,0 +1,255 @@
+openapi: 3.1.0
+info:
+  title: MOC Study DB API (Slice 001 Foundation)
+  version: 0.1.0
+  description: >-
+    Foundational health, OpenAPI discovery, hierarchical bilingual taxonomy,
+    and metadata tag contracts for MOC Study DB.
+paths:
+  /api/health:
+    get:
+      summary: Service readiness and dependency health check
+      operationId: getHealth
+      responses:
+        "200":
+          description: All dependencies healthy
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: One or more dependencies degraded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/taxonomy:
+    get:
+      summary: List active hierarchical curriculum taxonomy nodes
+      operationId: listTaxonomy
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [board, exam, class_level, subject, stream, unit, topic]
+        - name: parent
+          in: query
+          required: false
+          description: Parent TaxonomyNode UUID; omit for all active nodes, or pass "root" for root nodes only.
+          schema:
+            type: string
+        - name: lang
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [en, hi]
+      responses:
+        "200":
+          description: Active taxonomy nodes ordered by sort_order, name_en
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxonomyListResponse"
+        "304":
+          description: Not Modified (ETag matched)
+        "400":
+          description: Invalid query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "422":
+          description: Validation error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/tags:
+    get:
+      summary: List active cross-cutting metadata tags
+      operationId: listTags
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [exam_focus, format, difficulty, custom]
+        - name: lang
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [en, hi]
+      responses:
+        "200":
+          description: Active tags ordered by category, slug
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: public, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagListResponse"
+        "304":
+          description: Not Modified (ETag matched)
+        "422":
+          description: Validation error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        checks:
+          type: object
+          required: [database, extensions, redis]
+          properties:
+            database:
+              type: string
+              enum: [ok, error]
+            extensions:
+              type: object
+              required: [pg_trgm, unaccent, vector]
+              properties:
+                pg_trgm:
+                  type: boolean
+                unaccent:
+                  type: boolean
+                vector:
+                  type: boolean
+            redis:
+              type: string
+              enum: [ok, error]
+
+    TaxonomyNodeOut:
+      type: object
+      required: [id, kind, slug, name, name_en, name_hi, lang, fallback, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        parent_id:
+          type: ["string", "null"]
+          format: uuid
+        kind:
+          type: string
+          enum: [board, exam, class_level, subject, stream, unit, topic]
+        slug:
+          type: string
+        code:
+          type: ["string", "null"]
+        name:
+          type: string
+        name_en:
+          type: string
+        name_hi:
+          type: string
+        names_i18n:
+          type: object
+          additionalProperties:
+            type: string
+        lang:
+          type: string
+          enum: [en, hi]
+        fallback:
+          type: boolean
+        sort_order:
+          type: integer
+
+    TaxonomyListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxonomyNodeOut"
+        total:
+          type: integer
+
+    TagOut:
+      type: object
+      required: [id, slug, name, name_en, name_hi, category, lang, fallback]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        name_en:
+          type: string
+        name_hi:
+          type: string
+        category:
+          type: string
+          enum: [exam_focus, format, difficulty, custom]
+        lang:
+          type: string
+          enum: [en, hi]
+        fallback:
+          type: boolean
+
+    TagListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TagOut"
+        total:
+          type: integer
+
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: ["string", "null"]
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
